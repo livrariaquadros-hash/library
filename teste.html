@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Teste Livraria Quadros</title>
+</head>
+<body>
+
+  <h1>Livraria Quadros</h1>
+  <p id="resultado">Conectando...</p>
+
+  <script type="module">
+    import { supabase } from './supabase.js'
+
+    async function testar() {
+      const { data, error } = await supabase
+        .from('categories')
+        .select('*')
+
+      const resultado = document.getElementById('resultado')
+
+      if (error) {
+        resultado.textContent = 'Erro: ' + error.message
+      } else {
+        resultado.textContent =
+          'Conexão realizada! Categorias: ' + data.length
+      }
+    }
+
+    testar()
+  </script>
+
+</body>
+</html>
