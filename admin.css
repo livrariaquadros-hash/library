@@ -1,0 +1,58 @@
+/* Estilos exclusivos do painel (admin.html). Todo o resto vem de css/site.css,
+   o mesmo arquivo da loja, para o painel herdar cores, tipografia e componentes. */
+
+/* verificação de sessão */
+.gate{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:var(--bg);color:var(--muted);font-size:14px;letter-spacing:.02em}
+
+/* login */
+.login{min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);
+  background-image:radial-gradient(60% 50% at 85% 0%,rgba(214,185,95,.18),transparent 70%),radial-gradient(50% 45% at 0% 100%,rgba(184,199,188,.35),transparent 70%)}
+.lg-card{width:min(440px,100%);background:#fff;border-radius:var(--r-lg);box-shadow:var(--shadow-up);padding:clamp(26px,5vw,44px);display:grid;gap:16px;animation:viewIn .55s var(--ease)}
+.lg-logo{padding:0 0 4px}
+.lg-card .h2{font-size:clamp(30px,6vw,38px)}
+.lg-card .lead{margin-top:-6px}
+.lg-card .btn{width:100%;height:48px}
+.lg-card .lnk{justify-self:center;font-weight:500;font-size:13.5px;color:var(--muted)}
+.lg-card .alert{margin:0}
+.pw{position:relative}
+.pw input{padding-right:48px}
+.pw button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:36px;height:36px;display:grid;place-items:center;border-radius:8px;color:var(--muted)}
+.pw button:hover{background:var(--tint);color:var(--ink)}
+
+/* cabeçalho do painel */
+.atop{display:flex;align-items:center;gap:12px;padding-block:14px}
+.atop .sp{flex:1}
+.agreet{font-family:var(--serif);font-size:23px;font-weight:600;line-height:1.1;white-space:nowrap}
+.agreet em{font-style:italic;color:var(--muted);font-weight:500}
+.sb-note.who{word-break:break-all}
+.sb-note b{display:block;color:var(--ink);font-weight:600;margin-bottom:2px}
+.nav .danger:hover{background:#F3DADA;color:#7a2e2e}
+
+/* conteúdo */
+.adm{padding-bottom:clamp(40px,6vw,80px);outline:none}
+.adm.enter{animation:viewIn .45s var(--ease)}
+.adm-h .h2{font-size:clamp(30px,3.6vw,42px)}
+.hint-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+/* tabelas e miniaturas */
+.th.ph0{aspect-ratio:2/3;background:var(--tint);display:grid;place-items:center;color:var(--muted)}
+.tbl .th{width:44px}
+.tbl td.act{white-space:nowrap}
+.tbl a.ib.sm{text-decoration:none}
+
+/* galeria do formulário */
+.gi .mk{display:block;margin-top:4px;font-size:11.5px;font-weight:600;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.gi .mk:hover{color:var(--ink)}
+.fl.chkrow{grid-template-columns:auto 1fr;align-items:center}
+
+/* botões ocupados */
+.btn.busy{opacity:.65;pointer-events:none}
+.btn.busy::after{content:"";width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.skel{height:120px;border-radius:var(--r);background:linear-gradient(90deg,var(--tint),#fff,var(--tint));background-size:200% 100%;animation:sk 1.4s ease infinite}
+@keyframes sk{to{background-position:-200% 0}}
+
+@media (max-width:1180px){.agreet{display:block}}
+@media (max-width:719px){.agreet{display:none}.atop{gap:10px}}
+@media (max-width:640px){.hide-s{display:none}}
