@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Livraria Quadros</title>
+<meta name="description" content="Livraria Quadros: Bíblias, livros cristãos, literatura, infantis, devocionais e papelaria.">
+<meta name="theme-color" content="#F8F8F5">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="loader" aria-hidden="true">
+  <div class="ld">
+    <svg width="72" height="72" viewBox="0 0 72 72"><rect x="4" y="4" width="64" height="64" rx="3"/><rect x="14" y="14" width="44" height="44" rx="2"/><rect x="24" y="24" width="24" height="24" rx="1"/></svg>
+    <b>QUADROS</b><small>Livraria</small>
+  </div>
+</div>
+
+<div class="app">
+  <div class="scrim" id="navScrim"></div>
+  <aside id="sidebar" aria-label="Navegação principal">
+    <button id="sbToggle" aria-label="Expandir ou recolher menu" aria-expanded="false"></button>
+    <a class="logo" href="#inicio" data-nav="inicio" aria-label="Livraria Quadros, início">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="2" width="30" height="30" rx="2" fill="none" stroke="#252C29" stroke-width="1.5"/><rect x="8" y="8" width="18" height="18" rx="1" fill="#D6B95F"/></svg>
+      <span><small>LIVRARIA</small><b>QUADROS</b></span>
+    </a>
+    <div class="nav-label">Navegação</div>
+    <nav class="nav" id="navMain"></nav>
+    <div class="sb-gap"></div>
+    <div class="nav" id="navBottom"></div>
+    <p class="sb-note">Onde cada página abre um novo mundo.</p>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <div class="wrap">
+        <div class="top-in">
+          <button class="ib menu-btn" id="menuBtn" aria-label="Abrir menu"></button>
+          <span class="brand-m"><svg width="26" height="26" viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="2" width="30" height="30" rx="2" fill="none" stroke="#252C29" stroke-width="2"/><rect x="8" y="8" width="18" height="18" rx="1" fill="#D6B95F"/></svg>QUADROS</span>
+          <div class="greet" id="greet">Bem-vindo à <em>Livraria Quadros</em></div>
+          <div class="top-search" id="searchBox" role="search">
+            <button class="cat-btn" id="catBtn" aria-haspopup="listbox" aria-expanded="false"><span class="t" id="catBtnT">Categorias</span></button>
+            <div class="srch">
+              <span class="ic-s"></span>
+              <input id="q" type="search" placeholder="Buscar por título, autor ou categoria" autocomplete="off" aria-label="Pesquisar livros" aria-controls="sugg">
+              <button class="go" id="goBtn">Buscar</button>
+            </div>
+            <div class="pop cats" id="catPop" role="listbox" aria-label="Filtrar por categoria"></div>
+            <div class="pop" id="sugg" role="listbox" aria-label="Sugestões de pesquisa"></div>
+          </div>
+          <div class="acts">
+            <button class="ib" id="favBtn" aria-label="Favoritos"><span class="badge" id="favN" hidden>0</span></button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main id="view"></main>
+    <footer id="atendimento">
+      <div class="wrap" id="footIn"></div>
+    </footer>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Painel"></aside>
+<div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ======================================================================
+   CONFIGURAÇÃO — troque estes valores pelos dados reais da livraria
+   ====================================================================== */
+const CONFIG = {
+  instagram: "https://www.instagram.com/livrariaquadros/" // confirmar o perfil real
+};
+
+/* ======================================================================
+   DADOS — Supabase. A loja lê somente produtos ATIVOS, com a chave pública
+   (papel "anon"); as políticas RLS do banco garantem o resto.
+   O módulo js/store.js é carregado sob demanda para a loja poder mostrar
+   uma mensagem amigável se o banco estiver indisponível.
+   ====================================================================== */
+const SETTINGS_DEFAULT={whatsapp:"",hours:"",siteUrl:"",
+  helpText:"Tem dúvidas sobre o produto, disponibilidade, entrega ou deseja uma ajuda para realizar sua compra? Nossa equipe está pronta para atender você!",
+  message:"Olá! Estou no site da Livraria Quadros e gostaria de atendimento sobre o seguinte produto:\n\nProduto: {produto}\nPreço anunciado: {preco}\nLink: {link}\n\nGostaria de tirar algumas dúvidas."};
+let SETTINGS={...SETTINGS_DEFAULT};
+let CATEGORIES=[],ALL=[],BY_ID={},CAT={},NEW_IDS=new Set();
+const DB={admin:false,live:false,state:"loading",error:null};
+let STORE=null,IMG_BASE="",dataSig="",lastLoad=0;
+const DEFAULT_COVER={k:"classic",bg:"#2f4a3f",ac:"#E4C875",m:"circle"};
+const isPub=p=>p.status==="published";
+const PUB=()=>ALL.filter(isPub);
+function normProduct(p){return {status:"published",qty:0,sku:"",sub:"",subcat:"",desc:"",author:"",pub:"",gallery:[],img:"",featured:false,bestseller:false,rank:999,
+  shopee:{on:false,url:""},amazon:{on:false,url:""},created:new Date().toISOString(),cover:DEFAULT_COVER,...p}}
+function rebuild(){
+  BY_ID=Object.fromEntries(ALL.map(p=>[p.id,p]));
+  CAT=Object.fromEntries(CATEGORIES.map(c=>[c.id,c]));
+  NEW_IDS=new Set(PUB().sort((a,b)=>String(b.created).localeCompare(String(a.created))).slice(0,8).map(p=>p.id));
+}
+const catName=p=>(CAT[p.cat]||{name:"Sem categoria"}).name;
+const safeUrl=u=>{try{const x=new URL(String(u||"").trim());return x.protocol==="https:"?x.href:null}catch(e){return null}};
+const imgSrc=path=>IMG_BASE+String(path).split("/").map(encodeURIComponent).join("/");
+const imgTag=(path,alt)=>`<img src="${imgSrc(path)}" alt="${esc(alt||"")}" loading="lazy" decoding="async">`;
+function art(p,view=0){
+  if(p.img){
+    if(view===0)return imgTag(p.img,p.title);
+    const g=(p.gallery||[])[view-1];return g?imgTag(g,p.title):imgTag(p.img,p.title);
+  }
+  return coverSVG(p,view);
+}
+const galItems=p=>p.img?[p.img,...(p.gallery||[])].map(path=>imgTag(path,p.title)):[0,1,2].map(v=>coverSVG(p,v));
+const availText=p=>p.qty>0?"Em estoque":"Sob consulta";
+
+/* Capa ilustrativa para produtos que ainda não têm foto (gerada pela categoria; nenhuma capa real é reproduzida) */
+const COVER_KIND={biblias:"bible",cristaos:"faith",devocionais:"devo",literatura:"classic",infantis:"kids",educativos:"edu",papelaria:"nb",escolares:"pencils"};
+const COVER_PAL=[["#2f4a3f","#E4C875"],["#5a4130","#E4C875"],["#2e463b","#D6B95F"],["#5b2c32","#E4C875"],["#3a403d","#D6B95F"],["#3b4a52","#E4C875"],["#252C29","#D6B95F"],["#6b2f2f","#E4C875"]];
+const hashStr=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))>>>0;return h};
+function defaultCover(p){
+  const h=hashStr(p.id+p.title),[bg,ac]=COVER_PAL[h%COVER_PAL.length];let k=COVER_KIND[p.cat]||"classic";
+  if(k==="kids"&&p.tag==="colorir")k="color";else if(k==="kids"&&p.tag==="educativo")k="edu";
+  switch(k){
+    case"bible":return{k,bg,ac,t:p.title};
+    case"faith":return{k,bg,ac,ink:"#FFFFFF"};
+    case"devo":return{k,bg:"#E9E5D6",ac:"#D6B95F",ink:"#252C29",leaf:"#8FA597"};
+    case"kids":return{k,bg:"#4F7D6B",ac:"#F2D774",sh:"#E9E5D6"};
+    case"color":return{k,bg:"#FFFFFF",ac:"#D6B95F",sh:"#B8C7BC"};
+    case"edu":return{k,bg:"#E9E5D6",ac:"#2e463b",ink:"#252C29",sh:"#D6B95F"};
+    case"nb":return{k,bg:"#D8D1BF",ac:"#252C29",m:h%2?"band":"spiral"};
+    case"pencils":return{k,bg:"#F2E9C8"};
+    default:return{k:"classic",bg,ac,m:["circle","diamond","lines"][h%3]};
+  }
+}
+/* subtipo do infantil, deduzido do texto (o banco não tem coluna de tag) */
+function kidTag(p){const t=norm([p.subcat,p.title].join(" "));
+  return t.includes("color")?"colorir":(t.includes("conto")||t.includes("fada"))?"conto":(t.includes("educ")||t.includes("alfabet")||t.includes("aprend"))?"educativo":""}
+
+function applyData(raw){
+  CATEGORIES=raw.categories.map((c,i)=>({id:c.id,name:c.name,desc:c.description||"",tint:c.tint||"#E9E5D6",order:c.sort_order??i}))
+    .sort((a,b)=>a.order-b.order);
+  ALL=raw.products.map(r=>{
+    const imgs=(r.product_images||[]).slice().sort((a,b)=>(b.is_main?1:0)-(a.is_main?1:0)||(a.position??0)-(b.position??0));
+    const ch=Object.fromEntries((r.sales_channels||[]).map(c=>[c.channel,{on:!!c.active,url:c.url||""}]));
+    const price=+r.price,sp=r.sale_price==null?0:+r.sale_price;
+    const p=normProduct({id:r.id,cat:r.category_id||"",title:r.title,sub:r.variant||"",subcat:r.subcategory||"",desc:r.description||"",
+      author:r.author||"",pub:r.publisher||"",price,sale:sp>0&&sp<price?sp:undefined,qty:r.stock??0,sku:r.sku||"",
+      featured:!!r.featured,bestseller:!!r.bestseller,status:r.status,created:r.created_at||new Date().toISOString(),
+      img:imgs[0]?imgs[0].path:"",gallery:imgs.slice(1).map(i=>i.path),
+      shopee:ch.shopee||{on:false,url:""},amazon:ch.amazon||{on:false,url:""}});
+    p.tag=kidTag(p);p.cover=defaultCover(p);return p;
+  });
+  /* "rank" = ordem da vitrine: mais vendidos primeiro, depois destaques, depois os mais novos */
+  [...ALL].sort((a,b)=>(+b.bestseller-+a.bestseller)||(+b.featured-+a.featured)||String(b.created).localeCompare(String(a.created)))
+    .forEach((p,i)=>{p.rank=i+1});
+  const s=raw.settings||{};
+  SETTINGS={whatsapp:s.whatsapp||"",hours:s.opening_hours||"",siteUrl:s.site_url||"",
+    helpText:s.help_text||SETTINGS_DEFAULT.helpText,message:s.message_template||SETTINGS_DEFAULT.message};
+  rebuild();
+}
+
+/* WhatsApp: canal de atendimento, separado dos marketplaces */
+const pageLink=p=>`${(SETTINGS.siteUrl||location.href).split("#")[0]}${p?"#produto-"+p.id:""}`;
+function waUrl(p){
+  const n=String(SETTINGS.whatsapp||"").replace(/\D/g,"");if(n.length<10)return null;
+  const txt=p?SETTINGS.message.split("{produto}").join(p.title+(p.sub?" – "+p.sub:"")).split("{preco}").join(money(eff(p))).split("{link}").join(pageLink(p))
+    :"Olá! Estou no site da Livraria Quadros e gostaria de atendimento.";
+  return `https://wa.me/${n}?text=${encodeURIComponent(txt)}`;
+}
+function trackClick(pid,ch){if(STORE&&pid)STORE.recordClick(pid,ch).catch(()=>{})}
+
+function stateHTML(){
+  return DB.state==="error"
+    ?`<div class="wrap"><div class="none" style="margin-top:48px"><h3>Não foi possível carregar o catálogo</h3><p>Verifique sua conexão e tente novamente.</p><button class="btn pri" style="margin-top:18px" data-act="retry">Tentar novamente</button></div></div>`
+    :`<div class="wrap"><div class="none" style="margin-top:48px" role="status"><h3>Carregando catálogo…</h3><p>Só um instante.</p></div></div>`;
+}
+async function fetchRaw(){
+  STORE=STORE||await import("./js/store.js");
+  IMG_BASE=STORE.IMAGE_BASE;
+  return STORE.loadStorefront();
+}
+async function loadData(){
+  try{
+    const raw=await fetchRaw();
+    dataSig=JSON.stringify(raw);lastLoad=Date.now();
+    applyData(raw);DB.state="ready";DB.live=true;DB.error=null;
+  }catch(e){console.error("[loja] falha ao carregar o catálogo",e);DB.state="error";DB.error=e}
+  buildNav();render({silent:true});routeFromHash(true);
+}
+/* Reflete edições feitas no painel sem recarregar a página: ao voltar para a aba, no máximo a cada 60 s */
+async function refreshData(){
+  if(DB.state!=="ready"||Date.now()-lastLoad<60000)return;
+  lastLoad=Date.now();
+  try{
+    const raw=await fetchRaw();const sig=JSON.stringify(raw);
+    if(sig===dataSig)return;
+    dataSig=sig;applyData(raw);buildNav();
+    if(drawerMode==="fav")renderDrawer();
+    render({silent:true});
+  }catch(e){/* mantém o que já está na tela */}
+}
+
+/* ======================================================================
+   Utilidades
+   ====================================================================== */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const norm=s=>String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const eff=p=>p.sale||p.price;
+const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+const IC={
+  home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  book:'<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+  grid:'<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+  trend:'<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  spark:'<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17v4M17 19h4"/>',
+  tag:'<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+  heart:'<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>',
+  help:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="m5.6 5.6 3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9"/>',
+  insta:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>',
+  wa:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.4-2-1-1 .6a4 4 0 0 1-1.8-1.8l.6-1-1-2z"/>',
+  bag:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  l:'<path d="m15 18-6-6 6-6"/>', r:'<path d="m9 18 6-6-6-6"/>', dn:'<path d="m6 9 6 6 6-6"/>',
+  plus:'<path d="M5 12h14M12 5v14"/>', minus:'<path d="M5 12h14"/>',
+  trash:'<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+  arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  check:'<path d="m5 12 5 5 9-10"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff:'<path d="M3 3l18 18M10.6 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4-.9"/>',
+  upload:'<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>'
+};
+const ic=(n,s=20,w=1.6)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+
+/* ======================================================================
+   Capas demonstrativas (SVG original — nenhuma capa real é reproduzida)
+   ====================================================================== */
+let UID=0;
+function wrap(t,max){const w=t.split(" ");const l=[];let c="";w.forEach(x=>{if((c+" "+x).trim().length>max&&c){l.push(c);c=x}else c=(c+" "+x).trim()});if(c)l.push(c);return l}
+function tx(lines,x,y,maxSize,width,lh,attrs){
+  const longest=Math.max(...lines.map(l=>l.length));
+  const size=Math.min(maxSize,width/(longest*0.54));
+  return `<text x="${x}" y="${y}" text-anchor="middle" font-size="${size.toFixed(1)}" ${attrs}>${lines.map((l,i)=>`<tspan x="${x}" dy="${i?size*lh:0}">${esc(l)}</tspan>`).join("")}</text>`;
+}
+function coverSVG(p,view=0){
+  const c=p.cover,id="c"+(++UID),k=c.k;
+  const SER='font-family="Cormorant Garamond,Georgia,serif"', SAN='font-family="DM Sans,system-ui,sans-serif"';
+  const ink=c.ink||"#fff";
+  const defs=`<defs><linearGradient id="sh${id}" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".08" stop-color="#000" stop-opacity=".16"/><stop offset=".11" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".14"/></linearGradient>
+  <pattern id="pt${id}" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r=".7" fill="#fff" opacity=".09"/></pattern></defs>`;
+  const base=`<rect width="200" height="300" fill="${c.bg}"/>`;
+  const fin=`<rect width="200" height="300" fill="url(#sh${id})"/>`;
+  let body="";
+  const title=wrap(p.title,k==="kids"?13:15);
+  if(view===1){ // verso
+    const dark=["bible","classic","faith"].includes(k)&&!["#D6B95F","#B8C7BC","#D8D1BF"].includes(c.bg);
+    const fg=dark?"#fff":"#252C29";
+    let bars="";for(let i=0;i<14;i++)bars+=`<rect x="${130+(i*3.1)}" y="252" width="${i%3?1.2:2}" height="22" fill="${fg}" opacity=".8"/>`;
+    body=base+`<rect x="22" y="40" width="${100}" height="3" fill="${fg}" opacity=".7"/>`
+      +[0,1,2,3,4,5].map(i=>`<rect x="22" y="${62+i*14}" width="${156-(i%3)*24}" height="4" rx="2" fill="${fg}" opacity=".28"/>`).join("")
+      +`<text x="22" y="190" ${SER} font-size="13" font-style="italic" fill="${fg}" opacity=".8">Livraria Quadros</text>`
+      +`<text x="22" y="268" ${SAN} font-size="7" letter-spacing="1.2" fill="${fg}" opacity=".7">DEMONSTRAÇÃO</text>`
+      +`<rect x="126" y="246" width="56" height="34" fill="#fff" rx="2"/>`+bars.replace(/x="1/g,'x="1')+fin;
+  }else if(k==="bible"){
+    body=base+`<rect width="200" height="300" fill="url(#pt${id})"/>
+      <rect x="18" y="18" width="164" height="264" fill="none" stroke="${c.ac}" stroke-width="1.2"/><rect x="23" y="23" width="154" height="254" fill="none" stroke="${c.ac}" stroke-width=".5"/>
+      <rect x="96.5" y="62" width="7" height="92" fill="${c.ac}"/><rect x="72" y="86" width="56" height="7" fill="${c.ac}"/>
+      <circle cx="100" cy="90" r="30" fill="none" stroke="${c.ac}" stroke-width=".6" opacity=".7"/>
+      ${tx(wrap(c.t.toUpperCase(),14),100,196,19,138,1.25,SER+` font-weight="600" letter-spacing="2.5" fill="${c.ac}"`)}
+      <path d="M70 232h60" stroke="${c.ac}" stroke-width=".8"/>
+      ${p.sub?`<text x="100" y="250" text-anchor="middle" ${SAN} font-size="7.5" letter-spacing="2" fill="${c.ac}" opacity=".85">${esc(p.sub.toUpperCase())}</text>`:`<text x="100" y="250" text-anchor="middle" ${SAN} font-size="7.5" letter-spacing="2" fill="${c.ac}" opacity=".85">${esc(p.author.toUpperCase().slice(0,26))}</text>`}`+fin;
+  }else if(k==="classic"){
+    const m=c.m;let orn="";
+    if(m==="circle")orn=`<circle cx="100" cy="82" r="30" fill="none" stroke="${c.ac}" stroke-width="1"/><circle cx="100" cy="82" r="22" fill="${c.ac}" opacity=".9"/>`;
+    if(m==="diamond")orn=`<path d="M100 48 130 82 100 116 70 82z" fill="none" stroke="${c.ac}" stroke-width="1"/><path d="M100 60 118 82 100 104 82 82z" fill="${c.ac}"/>`;
+    if(m==="lines")orn=[0,1,2,3,4].map(i=>`<path d="M${70}  ${58+i*12}h60" stroke="${c.ac}" stroke-width="${i===2?2:.8}"/>`).join("");
+    const fg=c.ink||"#F8F8F5";
+    body=base+`<rect x="14" y="14" width="172" height="272" fill="none" stroke="${c.ac}" stroke-width=".9"/>${orn}
+      ${tx(title,100,166,24,140,1.1,SER+` font-weight="700" font-style="italic" fill="${fg}"`)}
+      <path d="M84 244h32" stroke="${c.ac}" stroke-width="1"/>
+      <text x="100" y="262" text-anchor="middle" ${SAN} font-size="8" letter-spacing="2" fill="${fg}">${esc(p.author.toUpperCase())}</text>`+fin;
+  }else if(k==="faith"){
+    let rays="";for(let i=0;i<9;i++){const a=(-80+i*20)*Math.PI/180;rays+=`<path d="M100 96 L${(100+260*Math.sin(a)-14).toFixed(0)} ${(96-260*Math.cos(a)).toFixed(0)} L${(100+260*Math.sin(a)+14).toFixed(0)} ${(96-260*Math.cos(a)).toFixed(0)}z" fill="#fff" opacity=".14"/>`}
+    body=base+`<g>${rays}</g><circle cx="100" cy="96" r="26" fill="${c.ac}"/><path d="M0 170Q60 140 120 166T200 150V300H0z" fill="#000" opacity=".16"/><path d="M0 200Q70 176 130 198T200 184V300H0z" fill="#000" opacity=".14"/>
+      ${tx(title,100,222,22,150,1.08,SER+` font-weight="700" fill="${ink}"`)}
+      <text x="100" y="272" text-anchor="middle" ${SAN} font-size="8" letter-spacing="2" fill="${ink}" opacity=".9">${esc(p.author.toUpperCase().slice(0,28))}</text>`+fin;
+  }else if(k==="devo"){
+    const lf=c.leaf;
+    body=base+`<circle cx="100" cy="96" r="46" fill="${c.ac}" opacity=".9"/>`
+      +[-50,-25,0,25,50].map((a,i)=>`<ellipse cx="100" cy="188" rx="9" ry="34" fill="${lf}" transform="rotate(${a} 100 196)" opacity="${.65+i%2*.25}"/>`).join("")
+      +`<path d="M20 214h160" stroke="${c.ink}" stroke-width=".7" opacity=".5"/>`
+      +tx(wrap(p.title,14),100,238,20,150,1.1,SER+` font-weight="700" fill="${c.ink}"`)
+      +`<text x="100" y="${p.sub?278:280}" text-anchor="middle" ${SAN} font-size="7.5" letter-spacing="1.8" fill="${c.ink}" opacity=".75">${esc((p.sub||"DEVOCIONAL").toUpperCase())}</text>`+fin;
+  }else if(k==="kids"){
+    body=base+`<circle cx="160" cy="48" r="30" fill="${c.ac}"/><circle cx="36" cy="150" r="40" fill="${c.sh}" opacity=".9"/><path d="M0 250Q50 210 100 244T200 226V300H0z" fill="${c.sh}" opacity=".9"/>
+      <path d="M118 132l26 46h-52z" fill="${c.ac}"/><rect x="60" y="188" width="30" height="30" rx="4" fill="#fff" opacity=".9"/>
+      ${tx(title,100,92,25,150,1.1,SAN+` font-weight="800" fill="#fff"`)}
+      <text x="100" y="282" text-anchor="middle" ${SAN} font-size="8" font-weight="700" letter-spacing="1.5" fill="#252C29">${esc(p.author.toUpperCase().slice(0,26))}</text>`+fin;
+  }else if(k==="color"){
+    body=base+`<rect x="12" y="12" width="176" height="276" rx="4" fill="none" stroke="#252C29" stroke-width="1.6"/>
+      <circle cx="100" cy="96" r="34" fill="none" stroke="#252C29" stroke-width="2"/><path d="M100 50v-14M100 156v-14M54 96H40M160 96h-14M67 63 57 53M143 129l10 10M143 63l10-10M67 129l-10 10" stroke="#252C29" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="100" cy="96" r="14" fill="${c.ac}" opacity=".85"/><path d="M30 180h60v40H30zM30 180l30-24 30 24" fill="${c.sh}" opacity=".8" stroke="#252C29" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="140" cy="200" r="20" fill="none" stroke="#252C29" stroke-width="2"/><path d="M130 200q10 10 20 0" fill="none" stroke="#252C29" stroke-width="2" stroke-linecap="round"/>
+      <path d="M26 248h148" stroke="#252C29" stroke-width="1" opacity=".3"/>
+      ${tx(wrap(p.title,16),100,262,13,150,1.1,SAN+` font-weight="800" fill="#252C29"`)}`+fin;
+  }else if(k==="edu"){
+    let grid="";for(let i=1;i<10;i++)grid+=`<path d="M${i*20} 0V300M0 ${i*30}H200" stroke="${c.ink}" stroke-width=".4" opacity=".16"/>`;
+    body=base+grid+`<rect x="24" y="30" width="56" height="56" fill="${c.ac}"/><circle cx="130" cy="58" r="30" fill="${c.sh}"/><path d="M60 150l34-60 34 60z" fill="#252C29" opacity=".9" transform="translate(40 4)"/>
+      ${tx(title,100,196,21,150,1.1,SAN+` font-weight="700" fill="${c.ink}"`)}
+      <rect x="24" y="262" width="152" height="2" fill="${c.ink}"/><text x="24" y="280" ${SAN} font-size="8" letter-spacing="1.4" fill="${c.ink}">${esc(p.author.toUpperCase().slice(0,26))}</text>`+fin;
+  }else if(k==="nb"){
+    const sp=c.m==="spiral";
+    body=base+(sp?[...Array(15)].map((_,i)=>`<rect x="2" y="${14+i*19}" width="26" height="6" rx="3" fill="#252C29"/><circle cx="26" cy="${17+i*19}" r="1.5" fill="#fff"/>`).join(""):`<rect x="150" y="0" width="14" height="300" fill="#252C29" opacity=".85"/>`)
+      +`<rect x="${sp?48:30}" y="64" width="${sp?124:104}" height="96" fill="#F8F8F5" opacity=".92"/><rect x="${sp?60:42}" y="82" width="60" height="4" fill="#252C29"/>`
+      +[0,1,2,3].map(i=>`<rect x="${sp?60:42}" y="${100+i*12}" width="${sp?100:80}" height="1.5" fill="#252C29" opacity=".3"/>`).join("")
+      +`<text x="${sp?110:82}" y="224" text-anchor="middle" ${SER} font-size="22" font-weight="700" fill="#252C29" letter-spacing="3">QUADROS</text>`+fin;
+  }else if(k==="pen"){
+    const n=c.c.length,span=140;
+    body=base+c.c.map((col,i)=>{const x=30+(n===1?0:i*(span/(n-1)));return `<g transform="rotate(${-18+i*(36/Math.max(1,n-1))} ${x+20} 150)"><rect x="${x+14}" y="40" width="12" height="190" rx="3" fill="${col}" stroke="#252C29" stroke-width=".8"/><path d="M${x+14} 230h12l-6 22z" fill="#252C29"/><rect x="${x+14}" y="40" width="12" height="26" rx="3" fill="#252C29" opacity=".5"/></g>`}).join("")
+      +`<text x="100" y="284" text-anchor="middle" ${SAN} font-size="8" letter-spacing="2" fill="#252C29">${esc("LINHA QUADROS")}</text>`+fin;
+  }else if(k==="pencils"){
+    const cols=["#C9824F","#D6B95F","#4F7D6B","#8FA597","#5b2c32","#252C29","#E9E5D6","#D8D1BF"];
+    body=base+cols.map((col,i)=>`<g><rect x="${22+i*20}" y="60" width="14" height="170" fill="${col}" stroke="#252C29" stroke-width=".6"/><path d="M${22+i*20} 230h14l-7 26z" fill="#F2D9B0" stroke="#252C29" stroke-width=".6"/><path d="M${25+i*20} 245h8l-4 11z" fill="${col}"/></g>`).join("")
+      +`<text x="100" y="282" text-anchor="middle" ${SAN} font-size="8" letter-spacing="2" fill="#252C29">24 CORES</text>`+fin;
+  }else if(k==="case"){
+    body=base+`<rect x="22" y="96" width="156" height="108" rx="18" fill="${c.ac}"/><path d="M40 118h120" stroke="#E9E5D6" stroke-width="2" stroke-dasharray="5 4"/><rect x="92" y="108" width="16" height="22" rx="4" fill="#D6B95F"/>
+      <rect x="50" y="160" width="62" height="22" rx="4" fill="#F8F8F5" opacity=".92"/><text x="81" y="175" text-anchor="middle" ${SER} font-size="13" font-weight="700" letter-spacing="1.5" fill="#252C29">QUADROS</text>`+fin;
+  }
+  const vb=view===2?"20 40 160 240":"0 0 200 300";
+  return `<svg viewBox="${vb}" role="img" aria-label="Capa demonstrativa de ${esc(p.title)}" preserveAspectRatio="xMidYMid slice">${defs}${view===2?base+body.replace(base,""):body}</svg>`;
+}
+const bk=(p,v=0,cls="")=>`<div class="bk ${cls}">${art(p,v)}</div>`;
+
+/* ======================================================================
+   Estado
+   ====================================================================== */
+const S={
+  view:"home", q:"", cat:"all", only:null, sort:"rank",
+  favs:new Set(store.get("lq_favs",[])),
+  sell:"rank", kid:"all"
+};
+const save=()=>{store.set("lq_favs",[...S.favs])};
+const sorters={
+  rank:(a,b)=>a.rank-b.rank,
+  asc:(a,b)=>eff(a)-eff(b),
+  desc:(a,b)=>eff(b)-eff(a),
+  new:(a,b)=>String(b.created).localeCompare(String(a.created))
+};
+const SORT_LABELS=[["rank","Mais vendidos"],["asc","Menor preço"],["desc","Maior preço"],["new","Mais recentes"]];
+
+/* ======================================================================
+   Componentes
+   ====================================================================== */
+function priceHTML(p){return p.sale?`<div class="price"><b>${money(p.sale)}</b><s>${money(p.price)}</s></div>`:`<div class="price"><b>${money(p.price)}</b></div>`}
+function favBtn(p){const on=S.favs.has(p.id);return `<button class="fav" data-act="fav" data-id="${p.id}" aria-pressed="${on}" aria-label="${on?"Remover dos favoritos":"Adicionar aos favoritos"}: ${esc(p.title)}">${ic("heart",17)}</button>`}
+function card(p,mode,i=0){
+  const tag=p.sale?`<span class="tagp">Oferta</span>`:(NEW_IDS.has(p.id)?`<span class="tagp new">Novo</span>`:"");
+  return `<article class="pcard" data-reveal style="--d:${Math.min(i,7)*.06}s">
+    <div class="pcover" data-act="open" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="Ver ${esc(p.title)}">${tag}${bk(p)}</div>
+    ${favBtn(p).replace('class="fav"','class="fav" style="top:18px;right:18px"')}
+    <div class="pinfo"><span class="pcat">${esc(catName(p))}</span><h3 data-act="open" data-id="${esc(p.id)}">${esc(p.title)}${p.sub?` <span style="font-weight:400;color:var(--muted)">· ${esc(p.sub)}</span>`:""}</h3>
+    <p class="pauthor">${esc(p.author)}</p>${priceHTML(p)}<div class="pact"><button class="btn ${mode==="rec"?"out":"pri"} sm" data-act="open" data-id="${esc(p.id)}">${ic("book",16)} ${mode==="rec"?"Visualizar":"Ver produto"}</button></div></div></article>`;
+}
+
+/* o botão de favorito fica fora de .pcover (que é role=button) e é posicionado sobre ele */
+function cardWrap(html){return html}
+
+/* ======================================================================
+   Páginas
+   ====================================================================== */
+/* ----- Carrossel do destaque -----
+   Cada slide = 3 produtos em destaque (até 4 slides). O fundo e os arcos se adaptam sozinhos
+   às cores da capa central; se a cor não puder ser lida, fica a cor padrão da marca. */
+IC.pause='<path d="M8 5v14M16 5v14"/>';IC.play='<path d="M7 4.5v15l12-7.5z"/>';
+let HERO_GROUPS=[],HCOL=[],heroT=null,heroI=0,heroN=0,heroPaused=false,heroHover=false,heroToken=0;
+const HCACHE=new Map();
+function heroSlides(pool){
+  const out=[];
+  for(let i=0;i<pool.length&&out.length<4;i+=3){
+    const g=pool.slice(i,i+3);
+    if(g.length<3&&pool.length>=3)for(let k=0;g.length<3;k++)g.push(pool[k]);
+    out.push(g);
+  }
+  HERO_GROUPS=out;return out;
+}
+function rgb2hsl(r,g,b){
+  r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;
+  if(!d)return[0,0,l];
+  const s=d/(1-Math.abs(2*l-1));let h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;
+  return[(h*60+360)%360,s,l];
+}
+function heroPalette(h,s){
+  if(s<.08)return null;                                   // capa quase cinza: mantém a cor padrão
+  const f=(x,l)=>`${Math.round(Math.min(s,x)*100)}% ${l}%`;
+  return{bg:`hsl(${Math.round(h)} ${f(.5,88)})`,a1:`hsl(${Math.round(h)} ${f(.4,74)})`,a2:`hsl(${Math.round((h+28)%360)} ${f(.35,82)})`};
+}
+function heroColor(p){
+  const key=p.id+"|"+(p.img||"");
+  if(HCACHE.has(key))return HCACHE.get(key);
+  const pr=new Promise(res=>{
+    if(!p.img){const m=/^#?([0-9a-f]{6})$/i.exec(p.cover.bg||"");
+      if(!m)return res(null);const n=parseInt(m[1],16),[h,s]=rgb2hsl(n>>16,(n>>8)&255,n&255);return res(heroPalette(h,s))}
+    const im=new Image();im.crossOrigin="anonymous";
+    im.onload=()=>{try{
+      const W=24,H=36,c=document.createElement("canvas");c.width=W;c.height=H;
+      const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(im,0,0,W,H);
+      const d=x.getImageData(0,0,W,H).data;let cx=0,cy=0,ss=0,tw=0;
+      for(let i=0;i<d.length;i+=4){
+        const[h,s,l]=rgb2hsl(d[i],d[i+1],d[i+2]),w=s*(1-Math.abs(2*l-1));   // ignora branco, preto e cinza
+        cx+=Math.cos(h*Math.PI/180)*w;cy+=Math.sin(h*Math.PI/180)*w;ss+=s*w;tw+=w;
+      }
+      if(tw<.5)return res(null);
+      res(heroPalette((Math.atan2(cy,cx)*180/Math.PI+360)%360,ss/tw));
+    }catch(e){res(null)}};
+    im.onerror=()=>res(null);im.src=imgSrc(p.img);
+  });
+  HCACHE.set(key,pr);return pr;
+}
+function heroApply(){
+  const hero=$("#sec-inicio");if(!hero)return;const c=HCOL[heroI];
+  ["bg","a1","a2"].forEach(k=>c?hero.style.setProperty("--hero-"+k,c[k]):hero.style.removeProperty("--hero-"+k));
+}
+function heroGo(n){
+  if(!heroN)return;heroI=((n%heroN)+heroN)%heroN;
+  $$(".hslide").forEach((s,i)=>{const on=i===heroI;s.classList.toggle("on",on);on?s.removeAttribute("aria-hidden"):s.setAttribute("aria-hidden","true")});
+  $$(".hdot").forEach((d,i)=>i===heroI?d.setAttribute("aria-current","true"):d.removeAttribute("aria-current"));
+  heroApply();
+}
+function heroTick(){
+  if(heroPaused||heroHover||document.hidden)return;
+  const h=$("#sec-inicio");if(!h)return;const r=h.getBoundingClientRect();
+  if(r.bottom<0||r.top>innerHeight)return;                // só troca quando o destaque está na tela
+  heroGo(heroI+1);
+}
+function heroRestart(){clearInterval(heroT);heroT=null;if(heroN>1&&!RM)heroT=setInterval(heroTick,6500)}
+function heroPauseUI(){
+  const b=$("#hPause");if(!b)return;
+  b.innerHTML=ic(heroPaused?"play":"pause",16);
+  b.setAttribute("aria-label",heroPaused?"Retomar a troca automática":"Pausar a troca automática");
+}
+function setupHero(){
+  clearInterval(heroT);heroT=null;
+  const hero=$("#sec-inicio"),tok=++heroToken;
+  heroN=$$(".hslide").length;heroI=0;HCOL=[];heroHover=false;heroPaused=RM;   // com "reduzir movimento" não troca sozinho
+  if(!hero||!heroN)return;
+  HERO_GROUPS.forEach((g,i)=>heroColor(g[0]).then(c=>{if(tok!==heroToken)return;HCOL[i]=c;if(i===heroI)heroApply()}));
+  if(heroN<2)return;
+  heroPauseUI();heroRestart();
+  hero.addEventListener("mouseenter",()=>{heroHover=true});hero.addEventListener("mouseleave",()=>{heroHover=false});
+  hero.addEventListener("focusin",()=>{heroHover=true});hero.addEventListener("focusout",()=>{heroHover=false});
+  const st=$(".stage",hero);let x0=null;
+  st.addEventListener("touchstart",e=>{x0=e.touches[0].clientX},{passive:true});
+  st.addEventListener("touchend",e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>45){heroGo(heroI+(dx<0?1:-1));heroRestart()}},{passive:true});
+}
+
+function homeHTML(){
+  const P=PUB();
+  const byRank=[...P].sort(sorters.rank);
+  let recs=P.filter(p=>p.featured).sort(sorters.rank);if(recs.length<4)recs=byRank.slice(0,10);
+  const kidsPool=kidsList();
+  const heroPool=recs.length?recs:byRank;
+  const slides=heroSlides(heroPool);
+  const heroBooks=g=>{const [h1,h2,h3]=[g[1]||g[0],g[0],g[2]||g[0]];
+    return `${h1?`<div class="hb b1" data-act="open" data-id="${h1.id}"><div class="fl"><div class="bk">${art(h1)}</div></div></div>`:""}
+      ${h2?`<div class="hb b2" data-act="open" data-id="${h2.id}"><div class="fl"><div class="bk">${art(h2)}</div></div></div>`:""}
+      ${h3?`<div class="hb b3" data-act="open" data-id="${h3.id}"><div class="fl"><div class="bk">${art(h3)}</div></div></div>`:""}`};
+  const bib=P.filter(p=>p.cat==="biblias").sort(sorters.rank).slice(0,3);
+  const abt=byRank.slice(0,3);
+  return `
+  <div class="wrap">
+   <section class="hero${slides.length>1?" has-ctl":""}" id="sec-inicio" data-spy="inicio">
+    <div>
+      <div class="eyebrow" data-reveal>Livraria Quadros</div>
+      <h1 data-reveal style="--d:.08s">Toda grande história começa com <em>uma página.</em></h1>
+      <p class="sub" data-reveal style="--d:.16s">Explore um universo de conhecimento, inspiração e descobertas. Encontre seu próximo livro favorito.</p>
+      <div class="cta" data-reveal style="--d:.24s">
+        <button class="btn pri" data-act="explore">Explorar livros ${ic("arrow",18)}</button>
+        <button class="btn out" data-act="goto" data-to="sobre">Conheça nossa livraria</button>
+      </div>
+      <div class="stamp" data-reveal style="--d:.32s"><i></i>Onde cada página abre um novo mundo.</div>
+    </div>
+    <div class="stage" data-reveal style="--d:.2s" aria-label="Capas em destaque" ${slides.length>1?'role="group" aria-roledescription="carrossel"':""}>
+      <span class="arch a1"></span><span class="arch a2"></span>
+      <span class="dot" style="width:14px;height:14px;left:46%;bottom:6%"></span><span class="dot" style="width:8px;height:8px;right:12%;top:8%"></span>
+      ${slides.map((g,i)=>`<div class="hslide${i?"":" on"}" data-hs="${i}" ${i?'aria-hidden="true"':""} ${slides.length>1?`role="group" aria-roledescription="slide" aria-label="${i+1} de ${slides.length}"`:""}>${heroBooks(g)}</div>`).join("")}
+    </div>
+    ${slides.length>1?`<div class="hctl" aria-label="Controles do carrossel">
+      <button class="hbtn" data-act="hprev" aria-label="Slide anterior">${ic("l",18)}</button>
+      <div class="hdots">${slides.map((_,i)=>`<button class="hdot" data-act="hgo" data-i="${i}" aria-label="Ir para o slide ${i+1}" ${i?"":'aria-current="true"'}></button>`).join("")}</div>
+      <button class="hbtn" data-act="hnext" aria-label="Próximo slide">${ic("r",18)}</button>
+      <button class="hbtn" data-act="hpause" id="hPause" aria-label="Pausar a troca automática"></button>
+    </div>`:""}
+   </section>
+
+   ${P.length?`<section class="sec" id="sec-recs">
+    <div class="sec-h" data-reveal>
+      <div><div class="eyebrow">Recomendações</div><h2 class="h2">Leituras que despertam novas ideias.</h2>
+      <p class="lead">Descubra livros selecionados para inspirar sua próxima jornada.</p></div>
+      <div class="arrows"><button class="ib" id="railPrev" aria-label="Anterior" disabled>${ic("l")}</button><button class="ib" id="railNext" aria-label="Próximo">${ic("r")}</button></div>
+    </div>
+    <div class="rail" id="rail" tabindex="0" aria-label="Vitrine de recomendações">${recs.map((p,i)=>card(p,"rec",i)).join("")}</div>
+   </section>`:`<section class="sec"><div class="none"><h3>Catálogo em preparação</h3><p>Em breve novos livros por aqui.</p></div></section>`}
+
+   <section class="sec" id="sec-categorias" data-spy="categorias">
+    <div class="sec-h" data-reveal><div><div class="eyebrow">Categorias</div><h2 class="h2">Um universo de possibilidades.</h2></div></div>
+    <div class="cats">${CATEGORIES.map((c,i)=>{
+      const items=P.filter(p=>p.cat===c.id).sort(sorters.rank);const a=items[0],b=items[1]||items[0];
+      return `<button class="ccard" data-reveal style="background:${esc(c.tint||"#E9E5D6")};--d:${(i%4)*.07}s" data-act="cat" data-id="${esc(c.id)}" aria-label="${esc(c.name)}: ${items.length} produtos">
+        <span class="n">${items.length} ${items.length===1?"item":"itens"}</span>
+        <span class="art">${b?bk(b,0,"b2"):""}${a?bk(a,0,"b1"):""}</span>
+        <h3>${esc(c.name)}</h3><p>${esc(c.desc||"")}</p><span class="more">Ver produtos ${ic("arrow",15)}</span></button>`}).join("")}</div>
+   </section>
+
+   ${P.length?`<section class="sec" id="sec-vendidos" data-spy="vendidos">
+    <div class="sec-h" data-reveal>
+      <div><div class="eyebrow">Mais vendidos</div><h2 class="h2">Os favoritos dos nossos leitores.</h2></div>
+      <div class="chips" id="sellChips" role="group" aria-label="Ordenar produtos">${SORT_LABELS.map(([k,l])=>`<button class="chip" data-act="sell" data-k="${k}" aria-pressed="${S.sell===k}">${l}</button>`).join("")}</div>
+    </div>
+    <div class="grid4" id="sellGrid">${sellList().map((p,i)=>card(p,"sell",i)).join("")}</div>
+    <div style="text-align:center;margin-top:30px" data-reveal><button class="btn out" data-act="explore">Ver todos os livros ${ic("arrow",18)}</button></div>
+   </section>`:""}
+
+   ${bib.length?`<section class="sec" id="sec-biblias" style="padding-top:0">
+    <div class="bib" data-reveal>
+      <div>
+        <div class="eyebrow" style="color:#2f3a35">Coleção</div>
+        <h2 class="h2">Fortaleça sua fé. Descubra novas leituras.</h2>
+        <p class="lead">Encontre Bíblias, devocionais e livros que inspiram sua caminhada e aproximam você da Palavra.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:28px"><button class="btn pri" data-act="cat" data-id="biblias">Explorar coleção ${ic("arrow",18)}</button>
+        <button class="btn out" data-act="cat" data-id="devocionais">Ver devocionais</button></div>
+      </div>
+      <div class="bib-art" aria-label="Bíblias em destaque">
+        <div class="shelf"></div>
+        ${bib.map((p,i)=>`<div class="bk k${[1,2,3][i]}" data-act="open" data-id="${p.id}">${art(p)}</div>`).join("")}
+      </div>
+    </div>
+   </section>`:""}
+
+   ${kidsPool.length||S.kid!=="all"?`<section class="sec" id="sec-infantil" style="padding-top:0">
+    <div class="kids" data-reveal>
+      <svg class="deco" style="right:-30px;top:-30px" width="170" height="170" viewBox="0 0 170 170" aria-hidden="true"><circle cx="85" cy="85" r="85" fill="#D6B95F" opacity=".25"/><circle cx="85" cy="85" r="48" fill="#B8C7BC" opacity=".5"/></svg>
+      <div class="sec-h" style="margin-bottom:0;position:relative">
+        <div><div class="eyebrow">Infantil</div><h2 class="h2">Pequenos leitores, grandes descobertas.</h2>
+        <p class="lead">Contos clássicos, livros de colorir e materiais educativos para brincar e aprender.</p></div>
+        <div class="chips" role="group" aria-label="Filtrar infantil">${[["all","Tudo"],["conto","Contos clássicos"],["colorir","Livros de colorir"],["educativo","Educativos"]].map(([k,l])=>`<button class="chip" data-act="kid" data-k="${k}" aria-pressed="${S.kid===k}">${l}</button>`).join("")}</div>
+      </div>
+      <div class="grid4" id="kidGrid">${kidsPool.map((p,i)=>card(p,"sell",i)).join("")}</div>
+    </div>
+   </section>`:""}
+
+   <section class="sec" id="sec-sobre" data-spy="sobre" style="padding-top:0">
+    <div class="about">
+      <div class="art" data-reveal>
+        <span class="frame"></span>
+        ${abt[0]?`<div class="bk" style="width:24%;left:14%;top:24%;transform:rotate(-6deg)">${art(abt[0])}</div>`:""}
+        ${abt[1]?`<div class="bk" style="width:26%;left:38%;top:14%;z-index:2">${art(abt[1])}</div>`:""}
+        ${abt[2]?`<div class="bk" style="width:24%;left:63%;top:28%;transform:rotate(6deg)">${art(abt[2])}</div>`:""}
+        <span class="dot" style="width:12px;height:12px;left:10%;bottom:12%"></span>
+      </div>
+      <div data-reveal style="--d:.1s">
+        <div class="eyebrow">Sobre a livraria</div>
+        <h2 class="h2">Muito mais do que uma livraria.</h2>
+        <p>A Livraria Quadros nasceu com o propósito de levar conhecimento, inspiração e boas histórias até você. Acreditamos que cada livro carrega a oportunidade de aprender, descobrir e transformar vidas.</p>
+        <div class="vals"><div><b>Conhecimento</b>Livros para estudar e crescer.</div><div><b>Inspiração</b>Leituras que renovam a fé e a rotina.</div><div><b>Histórias</b>Para todas as idades.</div></div>
+      </div>
+    </div>
+   </section>
+  </div>`;
+}
+const sellList=()=>{let pool=PUB().filter(p=>p.bestseller).sort(sorters.rank);if(pool.length<4)pool=PUB().sort(sorters.rank).slice(0,12);return pool.slice(0,12).sort(sorters[S.sell]).slice(0,8)};
+function kidsList(){
+  let l=PUB().filter(p=>p.cat==="infantis"||p.kids);
+  if(S.kid!=="all")l=l.filter(p=>p.tag===S.kid);
+  return l.sort(sorters.rank).slice(0,8);
+}
+
+function filtered(){
+  let l=PUB();
+  if(S.cat!=="all")l=l.filter(p=>p.cat===S.cat);
+  if(S.only==="promo")l=l.filter(p=>p.sale);
+  if(S.only==="new")l=l.filter(p=>NEW_IDS.has(p.id));
+  if(S.q.trim()){const q=norm(S.q);l=l.filter(p=>norm([p.title,p.sub||"",p.author,catName(p),p.pub].join(" ")).includes(q))}
+  return l.sort(sorters[S.sort]);
+}
+function catalogHTML(){
+  if(S.cat!=="all"&&!CAT[S.cat])S.cat="all";
+  let title="Explorar livros",lead="Todo o catálogo da Livraria Quadros em um só lugar.",crumb="Explorar livros";
+  if(S.only==="promo"){title="Ofertas";lead="Títulos com preço promocional.";crumb="Ofertas"}
+  else if(S.only==="new"){title="Novidades";lead="Os lançamentos mais recentes do catálogo.";crumb="Novidades"}
+  else if(S.cat!=="all"){title=CAT[S.cat].name;lead=CAT[S.cat].desc;crumb=CAT[S.cat].name}
+  if(S.q.trim()){title=`Resultados para “${esc(S.q.trim())}”`;lead="Pesquisa por título, autor e categoria."}
+  const l=filtered();
+  return `<div class="wrap"><div class="cat-head">
+    <div class="crumbs"><button data-act="home">Início</button> ${ic("r",14)} <span>${esc(crumb)}</span></div>
+    <h1 class="h2" style="font-size:clamp(34px,4.4vw,54px)">${title}</h1><p class="lead">${esc(lead)}</p>
+    <div class="toolbar">
+      <div class="chips" role="group" aria-label="Filtrar por categoria">
+        <button class="chip" data-act="fcat" data-id="all" aria-pressed="${S.cat==="all"}">Todas</button>
+        ${CATEGORIES.map(c=>`<button class="chip" data-act="fcat" data-id="${c.id}" aria-pressed="${S.cat===c.id}">${esc(c.name)}</button>`).join("")}
+      </div>
+      <div style="display:flex;align-items:center;gap:12px"><span class="count" id="cnt">${l.length} ${l.length===1?"resultado":"resultados"}</span>
+      <label class="sr" for="sortSel">Ordenar</label>
+      <select class="sel" id="sortSel">${SORT_LABELS.map(([k,t])=>`<option value="${k}" ${S.sort===k?"selected":""}>${t}</option>`).join("")}</select></div>
+    </div>
+    ${l.length?`<div class="grid4">${l.map((p,i)=>card(p,"sell",i)).join("")}</div>`:
+     `<div class="none"><h3>Nenhum livro encontrado</h3><p>Tente outro título, autor ou categoria.</p><button class="btn pri" style="margin-top:18px" data-act="clear">Limpar filtros</button></div>`}
+  </div></div>`;
+}
+
+function footerHTML(){
+  return `<div class="f-grid">
+    <div><a class="logo" href="#inicio" data-nav="inicio"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="2" width="30" height="30" rx="2" fill="none" stroke="#fff" stroke-width="1.5"/><rect x="8" y="8" width="18" height="18" rx="1" fill="#D6B95F"/></svg><span><small>LIVRARIA</small><b>QUADROS</b></span></a>
+      <p class="slogan">Onde cada página abre um novo mundo.</p></div>
+    <div><h4>Navegação</h4><ul>
+      <li><button data-act="home">Início</button></li><li><button data-act="explore">Explorar livros</button></li><li><button data-act="goto" data-to="vendidos">Mais vendidos</button></li>
+      <li><button data-act="novidades">Novidades</button></li><li><button data-act="ofertas">Ofertas</button></li><li><button data-act="goto" data-to="sobre">Sobre a livraria</button></li></ul></div>
+    <div><h4>Categorias</h4><ul>${CATEGORIES.map(c=>`<li><button data-act="cat" data-id="${c.id}">${esc(c.name)}</button></li>`).join("")}</ul></div>
+    <div><h4>Atendimento</h4><ul>
+      <li>${waUrl(null)?`<a href="${esc(waUrl(null))}" target="_blank" rel="noopener">WhatsApp</a>`:`<span style="color:#a8afa8;font-size:14px">WhatsApp (em breve)</span>`}</li>
+      <li><a href="${CONFIG.instagram}" target="_blank" rel="noopener">Instagram</a></li>
+      <li><button data-act="info" data-k="envio">Informações de envio</button></li>
+      <li><button data-act="info" data-k="privacidade">Política de privacidade</button></li>
+      <li><button data-act="info" data-k="termos">Termos de uso</button></li></ul></div>
+  </div>
+  <div class="f-bot"><span>© ${new Date().getFullYear()} Livraria Quadros. Todos os direitos reservados.</span></div>`;
+}
+const INFO={
+  envio:["Informações de envio","Prazos, valores de frete e opções de retirada serão definidos pela Livraria Quadros. Este espaço receberá os dados reais quando forem fornecidos."],
+  privacidade:["Política de privacidade","O texto da política de privacidade será inserido aqui pela livraria. Este site guarda apenas o carrinho e os favoritos no seu próprio navegador."],
+  termos:["Termos de uso","Os termos de uso oficiais serão inseridos aqui pela livraria."]
+};
+
+/* ======================================================================
+   Navegação lateral
+   ====================================================================== */
+const NAV=[["inicio","home","Início"],["explorar","book","Explorar livros"],["categorias","grid","Categorias"],["vendidos","trend","Mais vendidos"],["novidades","spark","Novidades"],["ofertas","tag","Ofertas"],["sobre","info","Sobre a livraria"]];
+function buildNav(){
+  const items=NAV;
+  $("#navMain").innerHTML=items.map(([k,i,l])=>`<a href="#${k==="explorar"?"catalogo":"inicio"}" data-nav="${k}" title="${l}">${ic(i,19)}<span class="t">${l}</span></a>`).join("");
+  $("#navBottom").innerHTML=`
+    <button data-nav="favoritos" title="Favoritos">${ic("heart",19)}<span class="t">Favoritos</span><span class="badge" id="favN2" hidden>0</span></button>
+    <button data-nav="atendimento" title="Atendimento">${ic("help",19)}<span class="t">Atendimento</span></button>
+    <a href="${CONFIG.instagram}" target="_blank" rel="noopener" title="Instagram">${ic("insta",19)}<span class="t">Instagram</span></a>
+    ${waUrl(null)?`<a href="${esc(waUrl(null))}" target="_blank" rel="noopener" title="WhatsApp">${ic("wa",19)}<span class="t">WhatsApp</span></a>`:`<button disabled title="WhatsApp ainda não configurado" style="opacity:.5">${ic("wa",19)}<span class="t">WhatsApp</span></button>`}`;
+}
+function setActive(k){$$("#navMain a").forEach(a=>{const on=a.dataset.nav===k;a.classList.toggle("on",on);if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")})}
+function navKeyForView(){
+  if(S.view==="home")return "inicio";
+  if(S.only==="promo")return "ofertas";if(S.only==="new")return "novidades";
+  return S.cat!=="all"?"categorias":"explorar";
+}
+
+/* ======================================================================
+   Render / view
+   ====================================================================== */
+let spy;
+function render(opts={}){
+  const v=$("#view");
+  v.innerHTML=DB.state!=="ready"?stateHTML():S.view==="home"?homeHTML():catalogHTML();
+  $("#footIn").innerHTML=footerHTML();
+  v.classList.remove("enter");void v.offsetWidth;if(!opts.silent)v.classList.add("enter");
+  setActive(navKeyForView());
+  observeReveal();setupRail();setupSpy();setupHero();syncHeader();
+}
+function go(view,opts={}){
+  const same=S.view===view;S.view=view;
+  try{const h=view==="catalog"?"catalogo":"inicio";if(location.hash!=="#"+h)history.replaceState(null,"","#"+h)}catch(e){}
+  render({silent:opts.silent});
+  if(!opts.keepScroll)window.scrollTo({top:0,behavior:"auto"});
+  if(opts.then)requestAnimationFrame(()=>opts.then());
+}
+function openCatalog(o={}){
+  S.cat=o.cat??"all";S.only=o.only??null;S.q=o.q??"";S.sort=o.sort??"rank";
+  $("#q").value=S.q;syncHeader();closeAll();go("catalog");
+}
+function scrollToSec(id){
+  const el=document.getElementById(id);if(!el)return;
+  const y=el.getBoundingClientRect().top+scrollY-76;
+  window.scrollTo({top:y,behavior:RM?"auto":"smooth"});
+}
+function gotoSection(k){
+  closeAll();
+  const run=()=>{ if(k==="atendimento"){document.getElementById("atendimento").scrollIntoView({behavior:RM?"auto":"smooth"})} else scrollToSec("sec-"+k) };
+  if(S.view!=="home"){S.q="";$("#q").value="";go("home",{then:run})}else run();
+}
+function syncHeader(){
+  $("#catBtn").innerHTML=`<span class="t" id="catBtnT">${S.cat==="all"||!CAT[S.cat]?"Categorias":esc(CAT[S.cat].name)}</span>${ic("dn",15)}`;
+  const f=[...S.favs].filter(id=>BY_ID[id]&&isPub(BY_ID[id])).length;
+  [["#favN",f],["#favN2",f]].forEach(([sel,n])=>{const e=$(sel);if(e){e.textContent=n;e.hidden=!n}});
+  $("#favBtn").querySelectorAll("svg").forEach(x=>x.remove());$("#favBtn").insertAdjacentHTML("afterbegin",ic("heart",20));
+}
+
+/* ----- reveal ----- */
+let io;
+function observeReveal(){
+  const els=$$("[data-reveal]:not(.in)");
+  if(RM||!("IntersectionObserver" in window)){els.forEach(e=>e.classList.add("in"));return}
+  io&&io.disconnect();
+  io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}}),{rootMargin:"0px 0px 12% 0px",threshold:.05});
+  els.forEach(e=>io.observe(e));
+}
+/* ----- rail ----- */
+function setupRail(){
+  const r=$("#rail");if(!r)return;
+  const prev=$("#railPrev"),next=$("#railNext");
+  const upd=()=>{prev.disabled=r.scrollLeft<4;next.disabled=r.scrollLeft+r.clientWidth>=r.scrollWidth-4};
+  const by=d=>r.scrollBy({left:d*Math.max(240,r.clientWidth*.8),behavior:RM?"auto":"smooth"});
+  prev.onclick=()=>by(-1);next.onclick=()=>by(1);r.addEventListener("scroll",upd,{passive:true});
+  r.addEventListener("keydown",e=>{if(e.key==="ArrowRight"){by(1);e.preventDefault()}if(e.key==="ArrowLeft"){by(-1);e.preventDefault()}});
+  setTimeout(upd,50);addEventListener("resize",upd);
+}
+function setupSpy(){
+  spy&&spy.disconnect();if(S.view!=="home")return;
+  const els=$$("[data-spy]");if(!("IntersectionObserver" in window))return;
+  spy=new IntersectionObserver(es=>{
+    const vis=es.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio)[0];
+    if(vis&&S.view==="home")setActive(vis.target.dataset.spy);
+  },{rootMargin:"-30% 0px -50% 0px",threshold:[0,.1,.4]});
+  els.forEach(e=>spy.observe(e));
+}
+
+/* ======================================================================
+   Carrinho, favoritos, drawers, modal
+   ====================================================================== */
+let toastT;
+function toast(msg,kind){const t=$("#toast");t.classList.toggle("err",kind==="err");t.innerHTML=ic(kind==="err"?"info":"check",16)+`<span>${esc(msg)}</span>`;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),kind==="err"?4200:2400)}
+function toggleFav(id){
+  const was=S.favs.has(id);was?S.favs.delete(id):S.favs.add(id);save();
+  const p=BY_ID[id];
+  $$(`.fav[data-id="${CSS.escape(id)}"]`).forEach(b=>{b.setAttribute("aria-pressed",!was);b.setAttribute("aria-label",(!was?"Remover dos favoritos":"Adicionar aos favoritos")+(p?": "+p.title:""))});
+  syncHeader();toast(was?"Removido dos favoritos":"Adicionado aos favoritos");
+  if(drawerMode==="fav")renderDrawer();
+}
+
+function _unused(){}
+let drawerMode=null,lastFocus=null;
+function renderDrawer(){
+  const d=$("#drawer");
+  const it=[...S.favs].map(id=>BY_ID[id]).filter(p=>p&&isPub(p));
+  d.innerHTML=`<div class="dr-h"><h3>Favoritos</h3><button class="ib" data-act="closeAll" aria-label="Fechar">${ic("x")}</button></div>
+  <div class="dr-b">${it.length?it.map(p=>`<div class="row"><div class="th" style="width:62px" data-act="open" data-id="${esc(p.id)}">${art(p)}</div>
+    <div><h4 data-act="open" data-id="${esc(p.id)}">${esc(p.title)}</h4><small>${esc(p.author)}</small><div class="price" style="margin-top:6px"><b style="font-size:15px">${money(eff(p))}</b></div>
+    <button class="btn pri sm" style="margin-top:8px" data-act="open" data-id="${esc(p.id)}">${ic("book",15)} Ver produto</button></div>
+    <button class="rm" data-act="fav" data-id="${esc(p.id)}" aria-label="Remover ${esc(p.title)} dos favoritos">${ic("trash",17)}</button></div>`).join("")
+    :`<div class="empty-d"><div class="serif">Nenhum favorito ainda</div><p>Toque no coração de um livro para guardá-lo aqui.</p></div>`}</div>`;
+}
+
+function openDrawer(mode){
+  closeModal(true);closePops();
+  lastFocus=document.activeElement;drawerMode=mode;renderDrawer();
+  $("#drawer").classList.add("on");$("#scrim").classList.add("on");
+  setTimeout(()=>$("#drawer .ib")?.focus(),50);
+}
+function closeAll(){
+  $("#drawer").classList.remove("on");drawerMode=null;
+  if(!$("#modal").classList.contains("on"))$("#scrim").classList.remove("on");
+  $("#sidebar").classList.remove("open","exp");$("#navScrim").classList.remove("on");
+  $("#menuBtn").setAttribute("aria-expanded","false");
+  lastFocus&&lastFocus.focus&&lastFocus.focus();lastFocus=null;
+}
+let gv=0,curP=null;
+function buyHTML(p){
+  const sh=p.shopee&&p.shopee.on&&safeUrl(p.shopee.url),am=p.amazon&&p.amazon.on&&safeUrl(p.amazon.url);
+  const pid=esc(p.id),wa=waUrl(p);
+  const btns=[];
+  if(sh)btns.push(`<a class="mk shopee" href="${esc(sh)}" target="_blank" rel="noopener noreferrer" data-ch="shopee" data-pid="${pid}"><span class="mk-i">${ic("bag",20)}</span><span>Comprar pela Shopee</span>${ic("arrow",18)}</a>`);
+  if(am)btns.push(`<a class="mk amazon" href="${esc(am)}" target="_blank" rel="noopener noreferrer" data-ch="amazon" data-pid="${pid}"><span class="mk-i">${ic("bag",20)}</span><span>Comprar pela Amazon<i class="smile"></i></span>${ic("arrow",18)}</a>`);
+  return `<section class="buy2" aria-labelledby="buyT"><h4 id="buyT">Onde deseja comprar?</h4>
+    ${btns.length?`<div class="mks">${btns.join("")}</div><p class="fine">Você será levado ao anúncio no marketplace e a compra é concluída lá.</p>`
+    :`<p class="fine">Este produto ainda não tem link de compra direta. Fale com nossa equipe logo abaixo para saber como adquirir.</p>`}</section>
+  <aside class="help" aria-labelledby="hlpT"><div class="hic">${ic("help",28,1.5)}</div>
+    <div class="hbody"><h4 id="hlpT">Precisa de ajuda?</h4><p>${esc(SETTINGS.helpText)}</p>
+    ${SETTINGS.hours?`<p class="hrs">${ic("info",15)} <span>${esc(SETTINGS.hours)}</span></p>`:""}
+    ${wa?`<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" data-ch="whatsapp" data-pid="${pid}">${ic("wa",20)} Conversar pelo WhatsApp</a>`
+        :`<button class="btn wa" disabled>${ic("wa",20)} Atendimento indisponível no momento</button>`}</div></aside>`;
+}
+function openProduct(ref,opts={}){
+  const p=typeof ref==="object"?ref:BY_ID[ref];if(!p)return;
+  if(!isPub(p))return;
+  curP=p;gv=0;
+  $("#drawer").classList.remove("on");drawerMode=null;closePops();
+  if(!lastFocus)lastFocus=document.activeElement;
+  try{if(!opts.preview)history.replaceState(null,"","#produto-"+encodeURIComponent(p.id))}catch(e){}
+  const m=$("#modal");m.className="modal";
+  const same=PUB().filter(x=>x.cat===p.cat&&x.id!==p.id);
+  const more=same.concat(PUB().filter(x=>x.cat!==p.cat&&x.id!==p.id).sort(sorters.rank)).slice(0,6);
+  const items=galItems(p),names=p.img?items.map((_,i)=>i?"Imagem "+(i+1):"Principal"):["Frente","Verso","Detalhe"];
+  m.innerHTML=`<div class="box" tabindex="-1"><button class="x" data-act="closeModal" aria-label="Fechar">${ic("x")}</button>
+    ${opts.preview?`<div class="prev-bar">Prévia: é assim que o produto aparece na loja. Nada foi publicado ainda.</div>`:""}
+    <div class="pd"><div class="gal"><div class="gmain" id="gMain"><div class="bk">${items[0]}</div></div>
+      ${items.length>1?`<div class="thumbs" id="gThumbs">${items.map((h,i)=>`<button data-act="gal" data-v="${i}" aria-pressed="${i===0}" aria-label="${names[i]}"><span class="tb">${h}</span></button>`).join("")}</div>`:""}
+      ${p.img?"":`<p class="fine" style="margin-top:10px">Imagem ilustrativa: a foto deste produto ainda não foi enviada.</p>`}</div>
+      <div><span class="pcat">${esc(catName(p))}${p.subcat?" · "+esc(p.subcat):""}</span><h2>${esc(p.title)}</h2>${p.sub?`<p class="vari">${esc(p.sub)}</p>`:""}
+      <dl class="meta"><dt>Autor</dt><dd>${esc(p.author||"—")}</dd><dt>Editora</dt><dd>${esc(p.pub||"—")}</dd>${p.sku?`<dt>Código</dt><dd>${esc(p.sku)}</dd>`:""}<dt>Disponibilidade</dt><dd><span class="avail ${p.qty>0?"":"o"}"><i></i>${availText(p)}</span></dd></dl>
+      ${priceHTML(p)}${p.demo?`<p class="fine" style="margin-top:4px">Preço de demonstração.</p>`:""}
+      <p class="desc">${esc(p.desc||"")}</p>
+      ${buyHTML(p)}</div></div>
+    ${more.length?`<div class="rel"><h4>Produtos relacionados</h4><div class="rail">${more.map((x,i)=>card(x,"rec",i)).join("")}</div></div>`:""}</div>`;
+  $$("[data-reveal]",m).forEach(e=>e.classList.add("in"));
+  m.classList.add("on");$("#scrim").classList.add("on");
+  setTimeout(()=>$(".box",m).focus(),60);
+}
+function homeHash(){return "#"+(S.view==="catalog"?"catalogo":"inicio")}
+function closeModal(silent){
+  $("#modal").classList.remove("on");curP=null;
+  if(!$("#drawer").classList.contains("on"))$("#scrim").classList.remove("on");
+  try{if(location.hash.startsWith("#produto-"))history.replaceState(null,"",homeHash())}catch(e){}
+  if(!silent&&lastFocus&&lastFocus.focus){lastFocus.focus();lastFocus=null}
+}
+
+function openInfo(k){
+  const [t,p]=INFO[k];closePops();closeAll();
+  const m=$("#modal");m.className="modal sm";
+  m.innerHTML=`<div class="box" tabindex="-1"><button class="x" data-act="closeModal" aria-label="Fechar">${ic("x")}</button><h3>${t}</h3><p>${p}</p></div>`;
+  m.classList.add("on");$("#scrim").classList.add("on");setTimeout(()=>$(".box",m).focus(),60);
+}
+
+/* ======================================================================
+   Pesquisa e filtro de categoria no cabeçalho
+   ====================================================================== */
+let selIdx=-1,suggItems=[];
+function closePops(){$("#sugg").classList.remove("on");$("#catPop").classList.remove("on");$("#catBtn").setAttribute("aria-expanded","false")}
+function buildSugg(){
+  const raw=$("#q").value.trim(),q=norm(raw),box=$("#sugg");
+  if(!q){box.classList.remove("on");return}
+  const books=PUB().filter(p=>norm(p.title+" "+(p.sub||"")).includes(q)).slice(0,5);
+  const authors=[...new Set(PUB().filter(p=>norm(p.author).includes(q)).map(p=>p.author))].slice(0,3);
+  const cats=CATEGORIES.filter(c=>norm(c.name).includes(q)).slice(0,3);
+  suggItems=[];let h="";
+  if(books.length){h+=`<h6>Livros</h6>`+books.map(p=>{suggItems.push({t:"book",id:p.id});return `<button class="it" role="option" data-sg="${suggItems.length-1}"><span class="th">${art(p)}</span><span><b style="font-weight:600">${esc(p.title)}</b><small>${esc(p.author)} · ${money(eff(p))}</small></span></button>`}).join("")}
+  if(authors.length){h+=`<h6>Autores</h6>`+authors.map(a=>{suggItems.push({t:"q",v:a});return `<button class="it" role="option" data-sg="${suggItems.length-1}">${ic("search",16)}<span>${esc(a)}</span></button>`}).join("")}
+  if(cats.length){h+=`<h6>Categorias</h6>`+cats.map(c=>{suggItems.push({t:"cat",id:c.id});return `<button class="it" role="option" data-sg="${suggItems.length-1}">${ic("grid",16)}<span>${esc(c.name)}</span></button>`}).join("")}
+  if(!h)h=`<div class="empty">Nada encontrado para “${esc(raw)}”. Pressione Enter para ver resultados.</div>`;
+  box.innerHTML=h;selIdx=-1;box.classList.add("on");$("#catPop").classList.remove("on");
+}
+function pickSugg(i){
+  const s=suggItems[i];if(!s)return;closePops();
+  if(s.t==="book"){openProduct(s.id)}else if(s.t==="q"){openCatalog({q:s.v,cat:S.cat})}else openCatalog({cat:s.id});
+}
+function runSearch(){closePops();openCatalog({q:$("#q").value,cat:S.cat,only:null})}
+function buildCatPop(){
+  $("#catPop").innerHTML=[["all","Todas as categorias"],...CATEGORIES.map(c=>[c.id,c.name])].map(([id,n])=>`<button class="it ${S.cat===id?"cur":""}" role="option" aria-selected="${S.cat===id}" data-pcat="${id}">${S.cat===id?ic("check",15):'<span style="width:15px"></span>'}<span>${esc(n)}</span></button>`).join("");
+}
+
+/* ======================================================================
+   Eventos
+   ====================================================================== */
+document.addEventListener("click",e=>{
+  const chL=e.target.closest("[data-ch]");if(chL){trackClick(chL.dataset.pid,chL.dataset.ch);return}
+  const n=e.target.closest("[data-nav]");
+  if(n&&n.closest("#sidebar,footer")){
+    const k=n.dataset.nav;
+    if(n.tagName==="A")e.preventDefault();
+    if(k==="inicio"){closeAll();S.cat="all";S.only=null;S.q="";$("#q").value="";go("home")}
+    else if(k==="explorar")openCatalog();
+    else if(k==="novidades")openCatalog({only:"new",sort:"new"});
+    else if(k==="ofertas")openCatalog({only:"promo"});
+    else if(k==="favoritos"){$("#sidebar").classList.remove("open");$("#navScrim").classList.remove("on");openDrawer("fav")}
+    else gotoSection(k);
+    return;
+  }
+  const pc=e.target.closest("[data-pcat]");
+  if(pc){closePops();openCatalog({cat:pc.dataset.pcat,q:$("#q").value});return}
+  const sg=e.target.closest("[data-sg]");if(sg){pickSugg(+sg.dataset.sg);return}
+  const a=e.target.closest("[data-act]");
+  if(!a){ if(!e.target.closest("#searchBox"))closePops(); return}
+  const id=a.dataset.id,act=a.dataset.act;
+  switch(act){
+    case"open":openProduct(id);break;
+    case"fav":toggleFav(id);break;
+    case"explore":openCatalog();break;
+    case"hgo":heroGo(+a.dataset.i);heroRestart();break;
+    case"hprev":heroGo(heroI-1);heroRestart();break;
+    case"hnext":heroGo(heroI+1);heroRestart();break;
+    case"hpause":heroPaused=!heroPaused;heroPauseUI();break;
+    case"home":S.cat="all";S.only=null;S.q="";$("#q").value="";closeAll();go("home");break;
+    case"cat":closeAll();closeModal(true);openCatalog({cat:id});break;
+    case"fcat":S.cat=id;render({silent:true});break;
+    case"clear":openCatalog();break;
+    case"novidades":openCatalog({only:"new",sort:"new"});break;
+    case"ofertas":openCatalog({only:"promo"});break;
+    case"goto":gotoSection(a.dataset.to);break;
+    case"sell":S.sell=a.dataset.k;$$("#sellChips .chip").forEach(c=>c.setAttribute("aria-pressed",c.dataset.k===S.sell));
+      $("#sellGrid").innerHTML=sellList().map((p,i)=>card(p,"sell",i)).join("");observeReveal();break;
+    case"kid":S.kid=a.dataset.k;$$('[data-act="kid"]').forEach(c=>c.setAttribute("aria-pressed",c.dataset.k===S.kid));
+      $("#kidGrid").innerHTML=kidsList().map((p,i)=>card(p,"sell",i)).join("");observeReveal();break;
+    case"gal":gv=+a.dataset.v;$$("#gThumbs button").forEach((b,i)=>b.setAttribute("aria-pressed",i===gv));$("#gMain").innerHTML=`<div class="bk">${galItems(curP)[gv]}</div>`;break;
+    case"info":openInfo(a.dataset.k);break;
+    case"closeAll":closeAll();break;
+    case"closeModal":closeModal();break;
+    case"retry":DB.state="loading";render({silent:true});loadData();break;
+  }
+});
+document.addEventListener("keydown",e=>{
+  if((e.key==="Enter"||e.key===" ")&&e.target.matches('.pcover[data-act="open"]')){e.preventDefault();openProduct(e.target.dataset.id)}
+  if(e.key==="Escape"){
+    if($("#modal").classList.contains("on"))closeModal();
+    else if($("#drawer").classList.contains("on"))closeAll();
+    else if($("#sidebar").classList.contains("open")||$("#sidebar").classList.contains("exp"))closeAll();
+    else closePops();
+  }
+});
+$("#scrim").addEventListener("click",()=>{if($("#modal").classList.contains("on"))closeModal();else closeAll()});
+$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal()});
+$("#navScrim").addEventListener("click",closeAll);
+document.addEventListener("change",e=>{if(e.target.id==="sortSel"){S.sort=e.target.value;render({silent:true});$("#sortSel").focus()}});
+
+$("#favBtn").onclick=()=>openDrawer("fav");
+$("#menuBtn").onclick=()=>{$("#sidebar").classList.add("open");$("#navScrim").classList.add("on");$("#menuBtn").setAttribute("aria-expanded","true")};
+$("#sbToggle").onclick=()=>{const s=$("#sidebar");const on=s.classList.toggle("exp");$("#sbToggle").setAttribute("aria-expanded",on);$("#navScrim").classList.toggle("on",on)};
+$("#catBtn").onclick=e=>{e.stopPropagation();const p=$("#catPop"),on=!p.classList.contains("on");buildCatPop();$("#sugg").classList.remove("on");p.classList.toggle("on",on);$("#catBtn").setAttribute("aria-expanded",on)};
+$("#goBtn").onclick=runSearch;
+const qi=$("#q");
+qi.addEventListener("input",buildSugg);
+qi.addEventListener("focus",buildSugg);
+qi.addEventListener("keydown",e=>{
+  const items=$$("#sugg .it");
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(!items.length)return;e.preventDefault();selIdx=(selIdx+(e.key==="ArrowDown"?1:-1)+items.length)%items.length;items.forEach((x,i)=>x.classList.toggle("sel",i===selIdx));items[selIdx].scrollIntoView({block:"nearest"})}
+  else if(e.key==="Enter"){e.preventDefault();if(selIdx>=0&&items[selIdx])items[selIdx].click();else runSearch()}
+});
+document.addEventListener("click",e=>{if(!e.target.closest("#searchBox"))closePops()});
+function routeFromHash(fromData){
+  const h=decodeURIComponent(location.hash.slice(1));
+  if(h==="admin"){location.replace("admin.html");return}
+  if(h.startsWith("produto-")){
+    const id=h.slice(8);
+    if(BY_ID[id]){if(!curP||curP.id!==id)openProduct(id)}
+    return;
+  }
+  const v=h==="catalogo"?"catalog":"home";
+  if(v!==S.view){if(v==="catalog")S.cat="all",S.only=null,S.q="";S.view=v;render({silent:true})}
+}
+addEventListener("hashchange",()=>{if(curP&&!location.hash.startsWith("#produto-"))closeModal(true);routeFromHash()});
+$("#menuBtn").innerHTML=ic("menu",20);$("#sbToggle").innerHTML=ic("r",18);$(".ic-s").innerHTML=ic("search",18);
+
+/* ======================================================================
+   Inicialização
+   ====================================================================== */
+if(location.hash==="#admin"){location.replace("admin.html")}
+S.view=location.hash==="#catalogo"?"catalog":"home";
+buildNav();
+render({silent:true});
+const hideLoader=()=>$("#loader").classList.add("done");
+const minWait=new Promise(r=>setTimeout(r,RM?200:1500));
+Promise.race([Promise.all([minWait,loadData()]),new Promise(r=>setTimeout(r,4000))]).then(hideLoader);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshData()});
+addEventListener("focus",refreshData);
+</script>
+</body>
+</html>
